@@ -114,6 +114,10 @@ export const useMessaging = () => {
       )
     })
 
+    socket.on('conversation:changed', ({ conversationId }: { conversationId: string }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.messaging.conversation(conversationId) })
+    })
+
     socket.on('conversation:joined', ({ conversationId }: { conversationId: string }) => {
       patchConversationInList(queryClient, conversationId, { unreadCount: 0 })
     })

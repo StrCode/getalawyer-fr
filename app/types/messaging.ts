@@ -91,6 +91,15 @@ export interface ConversationDetail {
   }
   participants: ConversationParticipant[]
   messages: Message[]
+  /** Who has blocked whom, as the viewer sees it. */
+  block?: ChatBlockState
+}
+
+export interface ChatBlockState {
+  /** The viewer blocked the other person. */
+  byMe: boolean
+  /** The other person blocked the viewer. */
+  byThem: boolean
 }
 
 // Notification Types
@@ -138,6 +147,8 @@ export interface ServerToClientEvents {
   'message:new': (message: Message) => void
   /** A message changed after it was sent (a fee request answered or withdrawn). */
   'message:updated': (message: Message) => void
+  /** A chat was blocked or unblocked: fetch it again. */
+  'conversation:changed': (data: { conversationId: string }) => void
   'message:status': (data: { conversationId: string; messageId: string; status: 'sent' | 'delivered' | 'read'; readBy: string }) => void
   'notification:new': (notification: Notification) => void
   'typing:start': (data: { userId: string; userName: string }) => void

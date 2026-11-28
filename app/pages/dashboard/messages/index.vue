@@ -2,6 +2,7 @@
 import { useMessaging } from '~/composables/useMessaging'
 import type { ConversationInfo, ConversationParticipant } from '~/types/messaging'
 import ConversationThreadPanel from '@/components/messaging/ConversationThreadPanel.vue'
+import ConversationSafetyMenu from '@/components/messaging/ConversationSafetyMenu.vue'
 import { useMessagingStore } from '~/stores/messagingStore'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -302,6 +303,12 @@ function previewText(conversation: ConversationInfo) {
               <h2 class="truncate font-display text-base font-normal tracking-tight">{{ headerParticipantName ?? 'Loading…' }}</h2>
               <p class="text-sm text-muted-foreground">{{ isClient ? 'Lawyer' : 'Client' }}</p>
             </div>
+            <ConversationSafetyMenu
+              v-if="headerParticipant?.name && selectedThread"
+              :conversation-id="selectedConversationId"
+              :name="headerParticipant.name"
+              :block="selectedThread.block"
+            />
           </header>
           <ConversationThreadPanel :key="selectedConversationId" :conversation-id="selectedConversationId" class="min-h-0 flex-1" />
         </template>

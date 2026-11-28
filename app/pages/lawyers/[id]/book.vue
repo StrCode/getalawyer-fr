@@ -173,6 +173,11 @@ function handleConfirm() {
           })
           return
         }
+        // One of them blocked the other in messages: no time will work either.
+        if (err?.code === 'BLOCKED') {
+          toast.error('You cannot book this lawyer', { description: message })
+          return
+        }
         // 409: the time is no longer free (taken meanwhile, too soon, outside the lawyer's hours).
         // The server says which in plain words.
         if (err?.status === 409 || err?.code === 'SLOT_NOT_AVAILABLE' || message.includes('no longer available')) {
