@@ -76,7 +76,14 @@ const viewerRole = computed(() => {
   return me?.role ?? null
 })
 
-const showFeeComposer = computed(() => viewerRole.value === 'lawyer')
+const block = computed(() => thread.value?.block)
+const blocked = computed(() => !!block.value?.byMe || !!block.value?.byThem)
+const otherName = computed(() => thread.value?.participants.find(p => p.userId !== currentUserId.value)?.name ?? 'them')
+
+const showFeeComposer = computed(() => viewerRole.value === 'lawyer' && !blocked.value)
+
+const { useUnblock } = useChatSafety()
+const { mutate: unblock, isPending: unblocking } = useUnblock()
 
 const typingLabel = computed(() => {
   const users = currentTypingUsers.value
@@ -437,7 +444,25 @@ const bubble = 'rounded-lg px-3.75 py-2.25 text-sm leading-normal'
       </MessageScroller>
     </MessageScrollerProvider>
 
-    <div class="border-t border-border bg-card px-2.75 md:px-3 lg:px-4 xl:px-4.5 py-2.75">
+    <!-- Blocked: the chat can still be read, but not written in. -->
+    <div v-if="blocked" role="status" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-card px-4 md:px-5 py-3.5">
+      <p class="text-sm text-muted-foreground">
+        <template v-if="block?.byMe">You blocked {{ otherName }}. Neither of you can send messages here or book.</template>
+        <template v-else>You can't send messages in this chat.</template>
+      </p>
+      <Button
+        v-if="block?.byMe"
+        variant="line"
+        size="pill-sm"
+        :disabled="unblocking"
+        :aria-busy="unblocking"
+        @click="unblock(conversationId)"
+      >
+        {{ unblocking ? 'Unblocking…' : 'Unblock' }}
+      </Button>
+    </div>
+
+    <div v-else class="border-t border-border bg-card px-2.75 md:px-3 lg:px-4 xl:px-4.5 py-2.75">
       <p
         v-if="isUserTyping && typingLabel"
         class="mb-2 px-1.25 text-sm text-muted-foreground"

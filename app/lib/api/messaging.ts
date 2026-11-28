@@ -6,6 +6,7 @@ import type {
   FileUploadResponse,
   StartConversationResponse,
   Message,
+  ChatBlockState,
 } from '~/types/messaging'
 
 const BASE_PATH = '/api/messaging'
@@ -112,4 +113,18 @@ export const messagingAPI = {
   markNotificationRead: async (id: string): Promise<void> => {
     await httpClient.patch(`${BASE_PATH}/notifications/${id}/read`, {})
   },
+
+  /** Block the other person in a chat: no messages, no new bookings. */
+  block: async (conversationId: string): Promise<{ block: ChatBlockState }> =>
+    httpClient.post<{ block: ChatBlockState }>(`${BASE_PATH}/conversations/${conversationId}/block`, {}),
+
+  unblock: async (conversationId: string): Promise<{ block: ChatBlockState }> =>
+    httpClient.delete<{ block: ChatBlockState }>(`${BASE_PATH}/conversations/${conversationId}/block`),
+
+  /** Report a chat to staff; `alsoBlock` blocks the person too. */
+  report: async (
+    conversationId: string,
+    data: { reason: string; details?: string; alsoBlock: boolean },
+  ): Promise<{ reportId: string; block: ChatBlockState }> =>
+    httpClient.post<{ reportId: string; block: ChatBlockState }>(`${BASE_PATH}/conversations/${conversationId}/report`, data),
 }
