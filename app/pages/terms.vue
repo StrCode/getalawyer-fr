@@ -48,8 +48,7 @@ usePageSeo({
     <p>
       GetaLawyer charges lawyers a flat subscription to be listed. We take no commission on legal
       fees. Any fees for legal services are agreed and settled directly between you and the
-      lawyer; consultation fee requests exchanged through the platform's messaging are a
-      convenience for recording that agreement, not a payment we broker or guarantee.
+      lawyer.
     </p>
 
    <h2>5. Your account</h2>

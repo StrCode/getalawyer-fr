@@ -53,7 +53,19 @@ interface SubscriptionStatusPayload {
   access?: 'full' | 'read_only'
   /** A transfer, cash or POS payment staff have recorded and are confirming. */
   offlinePayment?: { amountNaira: number, method: string, planName: string, receivedOn: string } | null
+  /**
+   * A Paystack payment for a different amount than the membership costs:
+   * received, not applied. `held` while staff check it, `refunding` once they
+   * are sending it back.
+   */
+  heldPayment?: HeldPayment | null
   subscription: SubscriptionRecord | null
+}
+
+export interface HeldPayment {
+  amountNaira: number
+  paidAt: string
+  state: 'held' | 'refunding'
 }
 
 export type { SubscriptionRecord, SubscriptionStatusPayload }
@@ -75,7 +87,8 @@ interface VerifySubscriptionPayload {
   }
 }
 
-const FINAL_VERIFY_STATUSES = new Set(['active', 'failed', 'abandoned', 'cancelled'])
+// `held`: paid, but for the wrong amount; staff check it, so asking again changes nothing.
+const FINAL_VERIFY_STATUSES = new Set(['active', 'failed', 'abandoned', 'cancelled', 'held'])
 
 export const SUBSCRIPTION_PAYMENT_REF_KEY = 'gal_subscription_payment_ref'
 /** Where the payment started (`application` or `dashboard`), so /verify-payment returns the payer there. */
