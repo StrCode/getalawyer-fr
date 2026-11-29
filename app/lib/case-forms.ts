@@ -1,8 +1,8 @@
 import * as z from 'zod'
-import { CASE_MESSAGE_MAX, type CasePriority, type CaseRow } from '~/lib/case-view'
+import type { CasePriority, CaseRow } from '~/lib/case-view'
 
 /**
- * The forms on a case: a message, the case's own details, a note when it is
+ * The forms on a case: the case's own details, a note when it is
  * closed or reopened, and a task. For each, what a field may hold, the values
  * the form starts from, and what is sent. Limits follow the API's own
  * (Law-Backend `case.validator.ts`).
@@ -12,11 +12,6 @@ const dateText = z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/, { error: 'Choose a d
 
 export const CASE_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const satisfies readonly CasePriority[]
 export const PRIORITY_LABEL: Record<CasePriority, string> = { low: 'Low', medium: 'Normal', high: 'High', urgent: 'Urgent' }
-
-export const caseMessageSchema = z.object({
-  text: z.string().trim().min(1, { error: 'Write a message first.' }).max(CASE_MESSAGE_MAX, { error: 'Keep the message to 5,000 characters.' }),
-})
-export type CaseMessageValues = z.input<typeof caseMessageSchema>
 
 export const caseEditSchema = z.object({
   title: z.string().trim().min(3, { error: 'Give the case a title of at least 3 characters.' }).max(255, { error: 'Keep the title to 255 characters.' }),

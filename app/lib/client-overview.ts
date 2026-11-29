@@ -38,7 +38,6 @@ const typeName = (booking: ClientBooking) => booking.consultationType?.name?.tri
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 const bookingPath = (booking: ClientBooking) => `/dashboard/bookings/${booking.id}`
 const conversationPath = (id: string) => `/dashboard/messages?conversation=${id}`
-const TODO_ANCHOR = '#to-do'
 
 /** "30 minutes", "1 hour", "1 hour 30 minutes"; null when the length is unknown. */
 export function lengthLabel(minutes: number | null | undefined): string | null {
@@ -101,8 +100,6 @@ export interface ClientFacts {
   unreadMessages: number
   /** Names of the lawyers with unread messages, most recent first. */
   unreadFrom?: string[]
-  /** Consultation fees a lawyer has proposed and the client has not answered. */
-  feeRequests: number
   /** The client already has a lawyer here (booked with or messaged one). */
   hasLawyers: boolean
 }
@@ -140,15 +137,6 @@ export function clientHeadline(facts: ClientFacts, now: Date): ClientHeadline {
       detail: `The first is with ${lawyerName(first)} at ${clockLabel(first.scheduledStartTime)}, ${BY[first.meetingType]}.`,
       primary: { label: 'Open the first booking', to: bookingPath(first) },
       secondary: messageLink(first),
-    }
-  }
-  if (facts.feeRequests > 0) {
-    return {
-      lead: facts.feeRequests === 1 ? 'A consultation fee is waiting' : `${countWord(facts.feeRequests)} consultation fees are waiting`,
-      accent: 'for your answer.',
-      detail: 'A lawyer has said what a consultation will cost. Accept it to go ahead, or decline.',
-      primary: { label: facts.feeRequests === 1 ? 'Review the fee' : 'Review the fees', to: TODO_ANCHOR },
-      secondary: null,
     }
   }
   if (facts.unreadMessages > 0) {
@@ -255,8 +243,6 @@ export interface ClientTodoInput {
   diary: ClientDiary
   unreadMessages: number
   unreadFrom?: string[]
-  /** Fees to answer, each with the conversation it was sent in and what the lawyer wrote. */
-  feeRequests?: Array<{ id: string, conversationId: string | null, text: string }>
   emailUnconfirmed?: boolean
 }
 
@@ -271,16 +257,6 @@ function listNames(names: string[]): string {
 /** What the client can do now, then what is with a lawyer. */
 export function clientTodos(input: ClientTodoInput): ClientTodo[] {
   const todos: ClientTodo[] = []
-
-  for (const fee of input.feeRequests ?? []) {
-    todos.push({
-      id: `fee-${fee.id}`,
-      title: 'Answer a consultation fee',
-      note: fee.text.trim() || 'A lawyer has said what a consultation will cost.',
-      action: 'Review the fee',
-      to: fee.conversationId ? conversationPath(fee.conversationId) : '/dashboard/messages',
-    })
-  }
 
   if (input.unreadMessages > 0) {
     todos.push({

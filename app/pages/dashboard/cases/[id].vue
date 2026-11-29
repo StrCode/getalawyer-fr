@@ -2,7 +2,7 @@
 import { useForm } from '@tanstack/vue-form'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import CaseDocuments from '@/components/cases/CaseDocuments.vue'
 import {
   Dialog,
   DialogContent,
@@ -28,7 +28,6 @@ import {
   caseEditPayload,
   caseEditSchema,
   caseEditValues,
-  caseMessageSchema,
   caseMoveSchema,
   caseTaskPayload,
   caseTaskSchema,
@@ -37,13 +36,11 @@ import {
 import { ApiError } from '~/lib/api/client'
 import {
   agoLabel,
-  CASE_MESSAGE_MAX,
   CASE_PILL,
   caseTabOf,
   dayLabel,
   dueLine,
   feeLine,
-  messageTime,
   nameOf,
   otherParty,
   priorityPill,
@@ -57,11 +54,12 @@ import { initials } from '~/lib/client-overview'
 import { getSessionUserType } from '~/lib/session-user'
 
 /**
- * One case: what it is about, who it is between, the fee agreed, and its
- * three working parts: messages, the tasks each side has, and a log.
+ * One case: what it is about, who it is between, the lawyer's fee note, and
+ * its three working parts: the tasks each side has, documents, and a log.
+ * The two talk about it in their chat, which the page links to.
  *
  * The lawyer runs the case (edits it, closes or reopens it, sets tasks). The
- * client reads it, writes messages and ticks their tasks off. Wording and
+ * client reads it, ticks off their own tasks and adds documents. Wording and
  * rules are in `lib/case-view`; the calls are in `useCaseWork`.
  */
 definePageMeta({
@@ -92,49 +90,22 @@ const open = computed(() => item.value ? caseTabOf(item.value.status) === 'open'
 const due = computed(() => item.value && now.value ? dueLine(item.value.dueDate, now.value, !open.value) : null)
 const fee = computed(() => item.value ? feeLine(item.value.agreedFee, item.value.feeStructure) : null)
 
-const { save, setStatus, send, addTask, completeTask, reopenTask, deleteTask } = useCaseActions(caseId)
+const { save, setStatus, addTask, completeTask, reopenTask, deleteTask } = useCaseActions(caseId)
+const chatLink = computed(() => item.value?.conversationId ? `/dashboard/messages?conversation=${item.value.conversationId}` : '/dashboard/messages')
 const fail = (title: string) => (problem: Error) => {
   toast.error(title, { description: problem.message || 'Something went wrong. Try again.' })
 }
 
 // ───────── the three parts ─────────
-type Part = 'messages' | 'tasks' | 'log'
-const part = ref<Part>('messages')
+type Part = 'tasks' | 'documents' | 'log'
+const part = ref<Part>('tasks')
 const tasks = computed(() => sortTasks(file.value?.tasks ?? []))
 const openTasks = computed(() => tasks.value.filter(task => task.status !== 'completed').length)
 const PARTS = computed(() => [
-  { key: 'messages' as const, label: 'Messages', count: 0 },
   { key: 'tasks' as const, label: 'Tasks', count: openTasks.value },
+  { key: 'documents' as const, label: 'Documents', count: 0 },
   { key: 'log' as const, label: 'Activity', count: 0 },
 ])
-
-// ───────── messages ─────────
-// Loaded only while the thread is on screen: loading them marks the other person's as read.
-const { data: messages, isPending: threadPending, isError: threadFailed } = useCaseThread(caseId, { enabled: computed(() => part.value === 'messages' && Boolean(item.value)) })
-const thread = ref<HTMLElement | null>(null)
-
-function toEnd() {
-  void nextTick(() => { thread.value?.scrollTo({ top: thread.value.scrollHeight }) })
-}
-watch(() => messages.value?.length, toEnd)
-
-const messageForm = useForm({
-  defaultValues: { text: '' },
-  validators: {
-    onSubmit: caseMessageSchema,
-  },
-  onSubmit: async ({ value }) => {
-    if (send.isPending.value) return
-    try {
-      await send.mutateAsync(caseMessageSchema.parse(value).text)
-      messageForm.reset({ text: '' })
-    }
-    catch (problem) {
-      fail('Message not sent')(problem as Error)
-    }
-  },
-})
-const draft = messageForm.useStore(state => state.values.text)
 
 // ───────── tasks ─────────
 const taskOpen = ref(false)
@@ -174,10 +145,13 @@ const taskPeople = computed(() => [
 ])
 
 const busyTask = ref<string | null>(null)
+/** The lawyer ticks off or puts back any task; a client ticks off only theirs. */
+function canTick(row: CaseTaskRow) {
+  if (isLawyer.value) return true
+  return row.status !== 'completed' && row.assignedTo === me.value
+}
 function toggleTask(row: CaseTaskRow) {
-  if (busyTask.value) return
-  // Either side ticks a task off; only the lawyer can put one back.
-  if (row.status === 'completed' && !isLawyer.value) return
+  if (busyTask.value || !canTick(row)) return
   busyTask.value = row.id
   const done = () => { busyTask.value = null }
   if (row.status === 'completed') reopenTask.mutate(row.id, { onError: fail('Task not changed'), onSettled: done })
@@ -323,20 +297,21 @@ const dialogTitle = 'font-display text-xl leading-none font-normal tracking-tigh
           <p v-if="item.description" class="mt-3.5 max-w-160 whitespace-pre-line">{{ item.description }}</p>
 
           <div class="mt-5.25 flex flex-wrap gap-2.25">
+            <Button as-child variant="canopy" size="pill" :class="quiet"><NuxtLink :to="chatLink">Open the chat</NuxtLink></Button>
             <Button variant="line" size="pill" @click="startEdit">{{ isLawyer ? 'Edit the case' : 'Edit the title or description' }}</Button>
             <Button v-for="option in moves" :key="option.to" variant="line" size="pill" @click="startMove(option)">{{ option.label }}</Button>
           </div>
         </div>
 
         <div v-if="fee || item.paymentNotes" class="min-w-0 grow basis-68 rounded-card bg-mint p-5 text-deep">
-          <h2 class="flex items-center gap-2 font-display text-lg font-normal tracking-tight"><CanopyGlyph name="card" :size="19" />Agreed fee</h2>
+          <h2 class="flex items-center gap-2 font-display text-lg font-normal tracking-tight"><CanopyGlyph name="card" :size="19" />Fees</h2>
           <p v-if="fee" class="mt-2 font-display text-xl leading-tight font-normal tracking-tight">{{ fee }}</p>
           <p v-if="item.paymentNotes" class="mt-2 whitespace-pre-line">{{ item.paymentNotes }}</p>
-          <p class="mt-2.75 text-sm opacity-80">As recorded when the case opened. Payment for the work is between you and {{ isLawyer ? 'your client' : 'your lawyer' }}.</p>
+          <p class="mt-2.75 text-sm opacity-80">In {{ isLawyer ? 'your' : `${other?.name ?? 'your lawyer'}'s` }} words when the case was offered. Payment for the work is between you and {{ isLawyer ? 'your client' : 'your lawyer' }}.</p>
         </div>
       </section>
 
-      <!-- ───────── messages, tasks, activity ───────── -->
+      <!-- ───────── tasks, documents, activity ───────── -->
       <div role="group" aria-label="Part of the case" class="-mx-1 flex max-w-[calc(100%+0.5rem)] min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]">
         <button
           v-for="entry in PARTS"
@@ -352,54 +327,8 @@ const dialogTitle = 'font-display text-xl leading-none font-normal tracking-tigh
         </button>
       </div>
 
-      <!-- messages -->
-      <section v-if="part === 'messages'" aria-labelledby="messages-title" :class="[panel, 'flex flex-col overflow-hidden']">
-        <h2 id="messages-title" :class="[sectionTitle, 'px-4.5 lg:px-5.75 xl:px-6 pt-4.75']">Messages about this case</h2>
-        <div ref="thread" class="max-h-112 min-h-40 overflow-y-auto px-4.5 lg:px-5.75 xl:px-6 py-4" aria-live="polite">
-          <LoadingRegion v-if="threadPending" label="Loading messages" class="grid grid-cols-1 gap-2.5">
-            <Skeleton class="h-11 w-3/5 rounded-lg rounded-bl-sm" />
-            <Skeleton class="ml-auto h-11 w-1/2 rounded-lg rounded-br-sm" />
-            <Skeleton class="h-11 w-2/5 rounded-lg rounded-bl-sm" />
-          </LoadingRegion>
-          <p v-else-if="threadFailed" class="text-muted-foreground">We could not load the messages. They will be tried again shortly.</p>
-          <p v-else-if="!messages?.length" class="text-muted-foreground">No messages on this case yet. Write the first one below.</p>
-          <ol v-else class="grid gap-2.5">
-            <li v-for="message in messages" :key="message.id" class="flex" :class="message.senderId === me ? 'justify-end' : 'justify-start'">
-              <div class="max-w-[min(34rem,85%)]">
-                <p class="whitespace-pre-line rounded-lg px-3.5 py-2.5" :class="message.senderId === me ? 'rounded-br-sm bg-forest text-white' : 'rounded-bl-sm bg-muted'">{{ message.messageContent }}</p>
-                <p class="mt-0.75 text-xs text-muted-foreground" :class="message.senderId === me ? 'text-right' : ''">
-                  {{ nameOf(message.senderId, item, me) }} · {{ messageTime(message.createdAt, now!) }}
-                </p>
-              </div>
-            </li>
-          </ol>
-        </div>
-        <form novalidate class="flex flex-wrap items-end gap-2.5 border-t border-border p-3.5 md:p-3.75 lg:p-4.75" @submit.prevent="messageForm.handleSubmit">
-          <messageForm.Field v-slot="{ field }" name="text">
-            <Field class="min-w-0 grow basis-64">
-              <FieldLabel :for="field.name" class="sr-only">Write a message</FieldLabel>
-              <Textarea
-                :id="field.name"
-                :name="field.name"
-                :model-value="field.state.value"
-                rows="2"
-                :maxlength="CASE_MESSAGE_MAX"
-                :placeholder="`Write to ${other?.name?.split(' ')[0] ?? (isLawyer ? 'your client' : 'your lawyer')} about this case`"
-                :class="[canopyTextarea, 'min-h-12']"
-                :disabled="send.isPending.value"
-                @update:model-value="(v) => field.handleChange(String(v ?? ''))"
-                @keydown.enter.exact.prevent="messageForm.handleSubmit()"
-              />
-            </Field>
-          </messageForm.Field>
-          <Button type="submit" variant="canopy" size="pill" :class="quiet" :disabled="!draft.trim() || send.isPending.value" :aria-busy="send.isPending.value">
-            {{ send.isPending.value ? 'Sending…' : 'Send' }}
-          </Button>
-        </form>
-      </section>
-
       <!-- tasks -->
-      <section v-else-if="part === 'tasks'" aria-labelledby="tasks-title" :class="[panel, 'p-4.5 lg:p-5.75 xl:p-6']">
+      <section v-if="part === 'tasks'" aria-labelledby="tasks-title" :class="[panel, 'p-4.5 lg:p-5.75 xl:p-6']">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div>
             <h2 id="tasks-title" :class="sectionTitle">Tasks</h2>
@@ -409,7 +338,7 @@ const dialogTitle = 'font-display text-xl leading-none font-normal tracking-tigh
         </div>
 
         <p v-if="tasks.length === 0" class="mt-3.5 text-muted-foreground">
-          {{ isLawyer ? 'Use tasks for what each of you has to do next: a document to send, a form to sign, a filing to make.' : 'Your lawyer will add what each of you has to do next. You can tick yours off here.' }}
+          {{ isLawyer ? 'Use tasks for what each of you has to do next: a document to send, a form to sign, a filing to make.' : 'Your lawyer will add what each of you has to do next. You can tick off the ones for you.' }}
         </p>
 
         <ul v-else class="mt-3.5 divide-y divide-border">
@@ -419,7 +348,7 @@ const dialogTitle = 'font-display text-xl leading-none font-normal tracking-tigh
               role="checkbox"
               :aria-checked="row.status === 'completed'"
               :aria-label="row.status === 'completed' ? `Put back: ${row.taskTitle}` : `Mark done: ${row.taskTitle}`"
-              :disabled="busyTask === row.id || (row.status === 'completed' && !isLawyer)"
+              :disabled="busyTask === row.id || !canTick(row)"
               class="mt-0.5 grid size-7 flex-none cursor-pointer place-items-center rounded-lg border-2 transition-colors duration-200 disabled:cursor-default"
               :class="row.status === 'completed' ? 'border-brand bg-brand text-white dark:text-night' : 'border-border bg-card hover:border-brand'"
               @click="toggleTask(row)"
@@ -439,6 +368,9 @@ const dialogTitle = 'font-display text-xl leading-none font-normal tracking-tigh
           </li>
         </ul>
       </section>
+
+      <!-- documents -->
+      <CaseDocuments v-else-if="part === 'documents' && now" :case-id="caseId" :item="item" :me="me" :is-lawyer="isLawyer" :now="now" />
 
       <!-- activity -->
       <section v-else aria-labelledby="log-title" :class="[panel, 'p-4.5 lg:p-5.75 xl:p-6']">

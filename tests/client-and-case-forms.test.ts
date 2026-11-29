@@ -4,7 +4,6 @@ import {
   caseEditPayload,
   caseEditSchema,
   caseEditValues,
-  caseMessageSchema,
   caseTaskPayload,
   caseTaskSchema,
 } from '../app/lib/case-forms'
@@ -51,11 +50,6 @@ describe('client profile forms', () => {
 })
 
 describe('case forms', () => {
-  it('wants a message with words in it', () => {
-    expect(caseMessageSchema.safeParse({ text: '   ' }).success).toBe(false)
-    expect(caseMessageSchema.safeParse({ text: 'Hello' }).success).toBe(true)
-  })
-
   it('reads the case, and holds the title to 3 to 255 characters', () => {
     expect(caseEditValues({ caseTitle: 'Tenancy', description: null, priority: 'high', dueDate: '2026-12-01T00:00:00Z' }))
       .toEqual({ title: 'Tenancy', description: '', priority: 'high', due: '2026-12-01' })

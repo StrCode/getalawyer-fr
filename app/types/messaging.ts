@@ -1,18 +1,18 @@
 // Message Types
-export type MessageKind = 'text' | 'consultation_fee_request' | 'consultation_fee_response'
+/** Fee requests are no longer sent (we keep out of consultation fees); old ones show as plain text. */
+export type MessageKind = 'text' | 'consultation_fee_request' | 'consultation_fee_response' | 'case_offer'
 
-export type FeeRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled'
+export type CaseOfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn'
 
-export interface FeeRequestMetadata {
-  amount: string
-  currency: string
+/** A lawyer's case offer card. The fee note is the lawyer's own words. */
+export interface CaseOfferMetadata {
+  title: string
   description?: string
-  status: FeeRequestStatus
-}
-
-export interface FeeResponseMetadata {
-  requestMessageId: string
-  response: 'accepted' | 'declined'
+  feeNote?: string
+  status: CaseOfferStatus
+  /** Set once the client accepts. */
+  caseId?: string
+  caseNumber?: string
 }
 
 /** Lifecycle of an optimistic (not yet server-confirmed) outgoing message. */
@@ -39,7 +39,7 @@ export interface Message {
   senderType?: 'lawyer' | 'client'
   content: string | null
   kind?: MessageKind
-  metadata: FeeRequestMetadata | FeeResponseMetadata | Record<string, unknown> | null
+  metadata: CaseOfferMetadata | Record<string, unknown> | null
   status: 'sent' | 'delivered' | 'read'
   fileUrl: string | null
   filePublicId: string | null
@@ -154,8 +154,8 @@ export interface ServerToClientEvents {
   'typing:start': (data: { userId: string; userName: string }) => void
   'typing:stop': (data: { userId: string }) => void
   'conversation:joined': (data: { conversationId: string }) => void
-  /** Case-thread message (see useCaseRealTime / useCaseMessaging). */
-  'message:received': (data: { message: unknown; conversationId: string; caseId: string; senderId: string }) => void
+  /** The case beside a chat changed (an offer was accepted): refetch its panel. */
+  'case:changed': (data: { conversationId: string }) => void
   'error': (data: { message: string; code: string; clientId?: string }) => void
 }
 
@@ -176,11 +176,19 @@ export interface ClientToServerEvents {
   'typing:stop': (conversationId: string) => void
 }
 
-export function isFeeRequestMessage(message: Message): message is Message & { metadata: FeeRequestMetadata } {
-  return message.kind === 'consultation_fee_request' && message.metadata !== null
+export function caseOfferOf(message: Message): CaseOfferMetadata | null {
+  if (message.kind !== 'case_offer' || !message.metadata) return null
+  return message.metadata as CaseOfferMetadata
 }
 
-export function getFeeRequestMetadata(message: Message): FeeRequestMetadata | null {
-  if (message.kind !== 'consultation_fee_request' || !message.metadata) return null
-  return message.metadata as FeeRequestMetadata
+/** The case side of a chat, for the panel beside it. `case` is null when none is open. */
+export interface ChatCase {
+  case: import('~/lib/case-view').CaseRow | null
+  tasks: import('~/lib/case-view').CaseTaskRow[]
+  documentCount: number
+  viewerRole: 'client' | 'lawyer'
+  /** The lawyer's profile id, for "Book a consultation". */
+  lawyerProfileId: string
+  /** A case offer waiting for the client's answer. */
+  pendingOfferId: string | null
 }

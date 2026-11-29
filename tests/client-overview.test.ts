@@ -31,10 +31,9 @@ function booking(over: Partial<ClientBooking> = {}): ClientBooking {
   }
 }
 
-const facts = (bookings: ClientBooking[], extra: Partial<{ unreadMessages: number, unreadFrom: string[], feeRequests: number, hasLawyers: boolean }> = {}) => ({
+const facts = (bookings: ClientBooking[], extra: Partial<{ unreadMessages: number, unreadFrom: string[], hasLawyers: boolean }> = {}) => ({
   diary: sortClientDiary(bookings, now),
   unreadMessages: 0,
-  feeRequests: 0,
   hasLawyers: false,
   ...extra,
 })
@@ -77,7 +76,7 @@ describe('sortClientDiary', () => {
 describe('clientHeadline', () => {
   it('leads with a consultation today, and offers to message that lawyer', () => {
     const today = booking()
-    const headline = clientHeadline(facts([today], { unreadMessages: 2, feeRequests: 1 }), now)
+    const headline = clientHeadline(facts([today], { unreadMessages: 2 }), now)
     expect(said(headline)).toBe('Your consultation is today at 2:30 PM.')
     expect(headline.detail).toBe('With Adaeze Okonkwo. Initial consultation, 30 minutes, by video.')
     expect(headline.primary).toEqual({ label: 'Open the booking', to: `/dashboard/bookings/${today.id}` })
@@ -88,11 +87,7 @@ describe('clientHeadline', () => {
     expect(clientHeadline(facts([booking({ conversationId: null })]), now).secondary).toBeNull()
   })
 
-  it('then a fee to answer, then unread messages', () => {
-    const fee = clientHeadline(facts([], { feeRequests: 1, unreadMessages: 3 }), now)
-    expect(said(fee)).toBe('A consultation fee is waiting for your answer.')
-    expect(fee.primary).toEqual({ label: 'Review the fee', to: '#to-do' })
-
+  it('then unread messages', () => {
     const one = clientHeadline(facts([], { unreadMessages: 1, unreadFrom: ['Adaeze Okonkwo'] }), now)
     expect(said(one)).toBe('One message is waiting from Adaeze Okonkwo.')
     const many = clientHeadline(facts([], { unreadMessages: 4, unreadFrom: ['Adaeze Okonkwo', 'Kunle Adeyemi'] }), now)
@@ -157,21 +152,19 @@ describe('clientTodos', () => {
       diary: sortClientDiary([request], now),
       unreadMessages: 2,
       unreadFrom: ['Adaeze Okonkwo'],
-      feeRequests: [{ id: 'n1', conversationId: 'conv-9', text: 'Kunle Adeyemi proposed a fee of ₦20,000.' }],
       emailUnconfirmed: true,
     })
 
-    expect(todos.map(todo => todo.id)).toEqual(['fee-n1', 'messages', 'confirm-email', `waiting-${request.id}`])
-    expect(todos[0]).toMatchObject({ note: 'Kunle Adeyemi proposed a fee of ₦20,000.', to: '/dashboard/messages?conversation=conv-9' })
-    expect(todos[1]).toMatchObject({ title: 'Reply to 2 new messages', note: 'From Adaeze Okonkwo' })
-    expect(todos[2]?.to).toBeUndefined()
-    expect(todos[3]).toMatchObject({
+    expect(todos.map(todo => todo.id)).toEqual(['messages', 'confirm-email', `waiting-${request.id}`])
+    expect(todos[0]).toMatchObject({ title: 'Reply to 2 new messages', note: 'From Adaeze Okonkwo' })
+    expect(todos[1]?.to).toBeUndefined()
+    expect(todos[2]).toMatchObject({
       title: 'Kunle Adeyemi has not answered yet',
       note: 'Initial consultation · Thursday 26 November, 11:00 AM · Phone call',
       action: 'Waiting for the lawyer',
       waiting: true,
     })
-    expect(todoSummary(todos)).toBe('3 things for you, 1 waiting on a lawyer')
+    expect(todoSummary(todos)).toBe('2 things for you, 1 waiting on a lawyer')
   })
 
   it('counts honestly when everything is with a lawyer, or nothing is', () => {

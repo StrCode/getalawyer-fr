@@ -92,6 +92,8 @@ export const queryKeys = {
     verify: (reference: string) => ["subscription", "verify", reference] as const,
   },
   messaging: {
+    /** The open case beside a chat. */
+    chatCase: (id: string) => ["messaging", "chat-case", id] as const,
     conversations: ["messaging", "conversations"] as const,
     conversation: (id: string) => ["messaging", "conversation", id] as const,
     notifications: ["messaging", "notifications"] as const,

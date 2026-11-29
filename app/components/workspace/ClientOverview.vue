@@ -25,9 +25,8 @@ const firstName = computed(() => session.value?.user.name?.trim().split(/\s+/)[0
 const { useClientBookings } = useBookings()
 const { data: bookings, isPending: bookingsPending, isError: bookingsFailed, refetch: refetchBookings } = useClientBookings()
 
-const { useConversations, useNotifications } = useMessaging()
+const { useConversations } = useMessaging()
 const { data: conversations } = useConversations()
-const { data: notifications } = useNotifications()
 
 const { useCasesList } = useCases()
 const { data: casesData } = useCasesList()
@@ -60,17 +59,12 @@ const unreadFrom = computed(() => unread.value.map((conversation) => {
   return other?.name ?? ''
 }))
 
-const feeRequests = computed(() => (notifications.value ?? [])
-  .filter(notification => !notification.read && notification.type === 'consultation_fee_request')
-  .map(notification => ({ id: notification.id, conversationId: notification.conversationId, text: notification.body || notification.title })))
-
 const lawyers = computed(() => deriveClientLawyers(bookings.value ?? [], conversations.value ?? [], userId.value))
 
 const headline = computed(() => clientHeadline({
   diary: diary.value,
   unreadMessages: unreadMessages.value,
   unreadFrom: unreadFrom.value,
-  feeRequests: feeRequests.value.length,
   hasLawyers: lawyers.value.length > 0,
 }, now.value ?? new Date()))
 
@@ -80,7 +74,6 @@ const todos = computed(() => clientTodos({
   diary: diary.value,
   unreadMessages: unreadMessages.value,
   unreadFrom: unreadFrom.value,
-  feeRequests: feeRequests.value,
   emailUnconfirmed: needsVerifyEmail.value,
 }))
 

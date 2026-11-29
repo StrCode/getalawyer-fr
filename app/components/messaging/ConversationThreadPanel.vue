@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Attachment01Icon, Cancel01Icon, Download01Icon, File01Icon, SentIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Attachment01Icon, Calendar03Icon, Cancel01Icon, Download01Icon, File01Icon, JusticeScale01Icon, SentIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
 import { useMessaging } from '~/composables/useMessaging'
 import { useRealTimeMessaging } from '~/composables/useRealTimeMessaging'
@@ -15,9 +15,14 @@ import {
   AttachmentTitle,
 } from '@/components/ui/attachment'
 import MessageReadTicks from '@/components/messaging/MessageReadTicks.vue'
-import ConsultationFeeRequestCard from '@/components/messaging/ConsultationFeeRequestCard.vue'
-import ConsultationFeeRequestComposer from '@/components/messaging/ConsultationFeeRequestComposer.vue'
+import CaseOfferCard from '@/components/messaging/CaseOfferCard.vue'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/textarea'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Marker, MarkerContent } from '@/components/ui/marker'
@@ -38,6 +43,9 @@ import {
 const props = defineProps<{
   conversationId: string
 }>()
+
+/** The lawyer chose "Offer a case" (the page holds the form). */
+const emit = defineEmits<{ offerCase: [] }>()
 
 const { session } = useAuth()
 const currentUserId = computed(() => session.value?.user?.id ?? '')
@@ -80,7 +88,12 @@ const block = computed(() => thread.value?.block)
 const blocked = computed(() => !!block.value?.byMe || !!block.value?.byThem)
 const otherName = computed(() => thread.value?.participants.find(p => p.userId !== currentUserId.value)?.name ?? 'them')
 
-const showFeeComposer = computed(() => viewerRole.value === 'lawyer' && !blocked.value)
+// The "+" menu: the lawyer offers a case; the client books a consultation.
+const { chatCase } = useChatCase(toRef(props, 'conversationId'))
+const caseOpen = computed(() => Boolean(chatCase.data.value?.case))
+const offerWaiting = computed(() => Boolean(chatCase.data.value?.pendingOfferId))
+const bookLink = computed(() => chatCase.data.value?.lawyerProfileId ? `/lawyers/${chatCase.data.value.lawyerProfileId}/book` : null)
+const firstName = computed(() => otherName.value.split(' ')[0] || otherName.value)
 
 const { useUnblock } = useChatSafety()
 const { mutate: unblock, isPending: unblocking } = useUnblock()
@@ -210,8 +223,8 @@ type TimelineEntry
 
 // Flatten messages into a render timeline: day separators between calendar
 // days, and same-sender runs so name/time chrome appears once per run
-// instead of on every bubble. Fee requests always break a run — they render
-// as cards, not bubbles.
+// instead of on every bubble. Case offers always break a run: they render as
+// cards, not bubbles.
 const timeline = computed<TimelineEntry[]>(() => {
   const entries: TimelineEntry[] = []
   const list = messages.value
@@ -230,14 +243,14 @@ const timeline = computed<TimelineEntry[]>(() => {
       = !!previous
         && previous.senderId === message.senderId
         && new Date(previous.createdAt).toDateString() === day
-        && previous.kind !== 'consultation_fee_request'
-        && message.kind !== 'consultation_fee_request'
+        && previous.kind !== 'case_offer'
+        && message.kind !== 'case_offer'
     const sameRunAsNext
       = !!next
         && next.senderId === message.senderId
         && new Date(next.createdAt).toDateString() === day
-        && next.kind !== 'consultation_fee_request'
-        && message.kind !== 'consultation_fee_request'
+        && next.kind !== 'case_offer'
+        && message.kind !== 'case_offer'
 
     entries.push({
       type: 'message',
@@ -257,10 +270,6 @@ const bubble = 'rounded-lg px-3.75 py-2.25 text-sm leading-normal'
 
 <template>
   <div class="flex h-full min-h-0 flex-col">
-    <ConsultationFeeRequestComposer
-      v-if="showFeeComposer"
-      :conversation-id="conversationId"
-    />
 
     <div
       v-if="isPending"
@@ -303,15 +312,16 @@ const bubble = 'rounded-lg px-3.75 py-2.25 text-sm leading-normal'
               </MessageScrollerItem>
 
               <MessageScrollerItem
-                v-else-if="entry.message.kind === 'consultation_fee_request'"
+                v-else-if="entry.message.kind === 'case_offer'"
                 :message-id="entry.message.id"
                 class="flex py-2"
                 :class="isOwnMessage(entry.message) ? 'justify-end' : 'justify-start'"
               >
-                <ConsultationFeeRequestCard
+                <CaseOfferCard
                   :message="entry.message"
                   :conversation-id="conversationId"
                   :viewer-role="viewerRole"
+                  :other-name="firstName"
                 />
               </MessageScrollerItem>
 
@@ -504,6 +514,35 @@ const bubble = 'rounded-lg px-3.75 py-2.25 text-sm leading-normal'
           accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.doc,.docx"
           @change="onPickFile"
         >
+        <DropdownMenu v-if="viewerRole === 'lawyer' || bookLink">
+          <DropdownMenuTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              class="size-11 shrink-0 rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+              :aria-label="viewerRole === 'lawyer' ? 'Offer a case' : 'Book a consultation'"
+            >
+              <HugeiconsIcon :icon="Add01Icon" class="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" :class="[menuPanel, 'w-64']">
+            <DropdownMenuItem v-if="viewerRole === 'lawyer'" :class="menuItem" :disabled="caseOpen || offerWaiting" @select="emit('offerCase')">
+              <HugeiconsIcon :icon="JusticeScale01Icon" aria-hidden="true" />
+              <span class="grid">
+                <span>Offer a case</span>
+                <span v-if="caseOpen" class="text-xs text-muted-foreground">A case is already open</span>
+                <span v-else-if="offerWaiting" class="text-xs text-muted-foreground">An offer is waiting for an answer</span>
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem v-if="viewerRole === 'client' && bookLink" as-child :class="menuItem">
+              <NuxtLink :to="bookLink">
+                <HugeiconsIcon :icon="Calendar03Icon" aria-hidden="true" />
+                Book a consultation
+              </NuxtLink>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           type="button"
           variant="ghost"

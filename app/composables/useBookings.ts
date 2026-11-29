@@ -203,15 +203,10 @@ export const useBookings = () => {
     return useMutation({
       mutationFn: ({ id, data }: { id: string; data: RecordEngagementInput }) =>
         bookingsAPI.recordEngagement(id, data),
-      onSuccess: (result, variables) => {
+      // A hired client's case opens later, from the offer in the chat.
+      onSuccess: (_result, variables) => {
         queryClient.invalidateQueries({ queryKey: queryKeys.bookings.lawyer })
         queryClient.invalidateQueries({ queryKey: queryKeys.bookings.detail(variables.id) })
-        
-        // If client was hired, invalidate cases queries
-        if (result.case) {
-          // `queryKeys.cases.lawyer` never existed; every case query hangs off `all`.
-          queryClient.invalidateQueries({ queryKey: queryKeys.cases.all })
-        }
       },
     })
   }

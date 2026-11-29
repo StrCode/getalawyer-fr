@@ -100,7 +100,7 @@ export const useMessaging = () => {
       }
     })
 
-    // A message changed (a fee request answered or withdrawn): swap it in.
+    // A message changed (a case offer answered or withdrawn): swap it in.
     socket.on('message:updated', (message: Message) => {
       queryClient.setQueriesData(
         { queryKey: queryKeys.messaging.conversation(message.conversationId) },
@@ -112,6 +112,12 @@ export const useMessaging = () => {
           }
         },
       )
+    })
+
+    // A case offer was accepted: the case beside the chat, and the case lists, changed.
+    socket.on('case:changed', ({ conversationId }: { conversationId: string }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.messaging.chatCase(conversationId) })
+      queryClient.invalidateQueries({ queryKey: queryKeys.cases.all })
     })
 
     socket.on('conversation:changed', ({ conversationId }: { conversationId: string }) => {

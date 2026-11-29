@@ -2,9 +2,9 @@
  * Cases as the backend returns them, and how the cases pages word them. Kept
  * free of Nuxt and network code so it can be unit-tested.
  *
- * A case is the work a lawyer does for a client after a consultation: it is
- * opened when the lawyer records that the client hired them. It holds its own
- * messages, the tasks each side has, and a log of what happened.
+ * A case is the work a lawyer does for a client: it opens when the client
+ * accepts the lawyer's case offer in their chat, and the two keep talking in
+ * that chat. It holds the tasks each side has, documents, and a log.
  *
  * Two kinds of id appear and must not be mixed up: a party's PROFILE id (on
  * the case itself) and their ACCOUNT id (on messages, tasks and activities).
@@ -32,6 +32,8 @@ export interface CaseRow {
   agreedFee: string | number | null
   feeStructure: string | null
   paymentNotes: string | null
+  /** The chat the case came from, where the two talk about it. */
+  conversationId: string | null
   status: CaseStatus
   priority: CasePriority
   startDate: string | null
@@ -57,6 +59,19 @@ export interface CaseTaskRow {
   completedAt: string | null
 }
 
+/** A document on a case. */
+export interface CaseDocumentRow {
+  id: string
+  caseId: string
+  fileName: string
+  /** As stored, for example "1.2 MB". */
+  fileSize: string | null
+  fileUrl: string
+  /** Account id of who added it. */
+  uploadedBy: string
+  uploadedAt: string
+}
+
 export interface CaseActivityRow {
   id: string
   caseId: string
@@ -67,19 +82,7 @@ export interface CaseActivityRow {
   createdAt: string
 }
 
-export interface CaseMessageRow {
-  id: string
-  caseId: string
-  senderId: string
-  senderType: 'client' | 'lawyer'
-  messageContent: string
-  isRead: boolean
-  readAt: string | null
-  createdAt: string
-}
 
-/** The longest message the backend accepts. */
-export const CASE_MESSAGE_MAX = 5000
 
 // ───────── the list ─────────
 
@@ -179,17 +182,6 @@ export function agoLabel(iso: string | null | undefined, now: Date): string {
   if (days === 1) return 'yesterday'
   if (days < 7) return `${days} days ago`
   return `on ${long(date)}`
-}
-
-/** "2:30 PM" today, "Mon 2:30 PM" this week, "2 Nov, 2:30 PM" before that. */
-export function messageTime(iso: string, now: Date): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const time = date.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?(am|pm)/i, match => ` ${match.trim().toUpperCase()}`)
-  const days = Math.round((dayStart(now) - dayStart(date)) / 86_400_000)
-  if (days <= 0) return time
-  if (days < 7) return `${date.toLocaleDateString('en-GB', { weekday: 'short' })} ${time}`
-  return `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`
 }
 
 // ───────── the fee ─────────
