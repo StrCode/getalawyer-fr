@@ -103,6 +103,6 @@ export interface LawyerProfile {
 
 export interface LawyerProfileResponse {
   success: boolean
-  authenticated: boolean
-  data: LawyerProfile
+  /** `authenticated`: whether the request came with a signed-in session. */
+  data: LawyerProfile & { authenticated?: boolean }
 }

@@ -29,7 +29,9 @@ export async function useLawyerPublicProfilePage(lawyerId: MaybeRef<string>) {
   )
 
   const lawyer = computed(() => profileData.value?.data ?? null)
-  const isAuthenticated = computed(() => profileData.value?.authenticated ?? false)
+  // The API says so inside `data` (since its responses became { success, data });
+  // the session in this browser counts too, in case the page was cached signed out.
+  const isAuthenticated = computed(() => Boolean(profileData.value?.data?.authenticated || session.value?.user))
 
   const isLawyerSession = computed(
     () => getSessionUserType(session.value?.user) === 'lawyer',

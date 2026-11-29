@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { Loading03Icon, SentIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/vue'
+import { useForm } from '@tanstack/vue-form'
 import { toast } from 'vue-sonner'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
 import { useAskQuestion } from '~/composables/useAskQuestion'
+import { askQuestionSchema, QUESTION_MAX } from '~/lib/ask-question'
 import type { LawyerProfile } from '~/types/lawyer'
 
+/**
+ * A first question to a lawyer from their profile. Sending it opens a chat
+ * with them (the composable goes there); messaging is free.
+ */
 const props = defineProps<{
   lawyerInfo: LawyerProfile
 }>()
@@ -21,32 +25,36 @@ const isDesktop = computed(() => {
   return viewport.isGreaterOrEquals('md')
 })
 
-const question = ref('')
 const { askQuestionAsync, isAsking } = useAskQuestion()
 
-async function handleSubmit() {
-  const trimmed = question.value.trim()
-  if (!trimmed || isAsking.value) return
+const form = useForm({
+  defaultValues: { question: '' },
+  validators: { onChange: askQuestionSchema },
+  listeners: {
+    onBlur: ({ fieldApi }) => {
+      fieldApi.validate('change')
+    },
+  },
+  onSubmit: async ({ value }) => {
+    if (!props.lawyerInfo.userId) {
+      toast.error('Unable to start a conversation with this lawyer.')
+      return
+    }
+    try {
+      await askQuestionAsync({ lawyerUserId: props.lawyerInfo.userId, question: value.question.trim() })
+      isOpen.value = false
+    }
+    catch {
+      // the composable shows the toast
+    }
+  },
+})
 
-  if (!props.lawyerInfo.userId) {
-    toast.error('Unable to start a conversation with this lawyer.')
-    return
-  }
-
-  try {
-    await askQuestionAsync({
-      lawyerUserId: props.lawyerInfo.userId,
-      question: trimmed,
-    })
-    question.value = ''
-    isOpen.value = false
-  } catch {
-    // toast handled in composable
-  }
-}
+const { isInvalid } = useAuthFieldInvalid(form)
+const formId = useId()
 
 watch(isOpen, (open) => {
-  if (!open) question.value = ''
+  if (open) form.reset()
 })
 </script>
 
@@ -54,44 +62,44 @@ watch(isOpen, (open) => {
   <Sheet v-model:open="isOpen">
     <SheetContent
       :side="isDesktop ? 'right' : 'bottom'"
-      class="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+      class="flex w-full flex-col gap-0 bg-card p-0 sm:max-w-md"
     >
       <div class="border-b border-border px-6 py-5">
-       <h2 class="text-lg font-medium text-foreground">
-          Ask {{ lawyerInfo.name }} a question
-        </h2>
-        <p class="mt-1 text-sm text-muted-foreground">
-          Free to message. The lawyer may request a consultation fee later.
-        </p>
+        <SheetTitle class="font-display text-xl leading-tight font-normal tracking-tight">Ask {{ lawyerInfo.name }} a question</SheetTitle>
+        <SheetDescription class="mt-1 text-sm text-muted-foreground">Messaging is free. Your question opens a chat with them.</SheetDescription>
       </div>
 
-      <form class="flex flex-1 flex-col gap-4 px-6 py-5" @submit.prevent="handleSubmit">
-        <div class="space-y-2">
-          <Label for="question">Your question</Label>
-          <Textarea
-            id="question"
-            v-model="question"
-            rows="6"
-            maxlength="5000"
-            placeholder="Describe your legal question or situation…"
-            class="min-h-40 resize-none"
-          />
-          <p class="text-xs text-muted-foreground">
-            You can attach files after the conversation opens.
-          </p>
-        </div>
-
-        <Button
-          type="submit"
-          size="lg"
-          class="mt-auto h-12 w-full font-medium"
-          :disabled="!question.trim() || isAsking"
-        >
-          <HugeiconsIcon :icon="Loading03Icon" v-if="isAsking" class="mr-2 size-4 animate-spin" />
-          <HugeiconsIcon :icon="SentIcon" v-else class="mr-2 size-4" />
-          Send question
-        </Button>
+      <form :id="formId" class="flex flex-1 flex-col px-6 py-5" novalidate @submit.prevent="form.handleSubmit">
+        <FieldGroup class="gap-4.5">
+          <form.Field v-slot="{ field }" name="question">
+            <Field :class="canopyField" :data-invalid="isInvalid(field)">
+              <FieldLabel :for="field.name" :class="canopyLabel">Your question</FieldLabel>
+              <Textarea
+                :id="field.name"
+                :name="field.name"
+                :model-value="field.state.value"
+                rows="6"
+                :maxlength="QUESTION_MAX"
+                placeholder="Describe your legal question or situation…"
+                :class="canopyTextarea"
+                class="min-h-40 resize-none"
+                :aria-invalid="isInvalid(field)"
+                :disabled="isAsking"
+                @blur="field.handleBlur"
+                @update:model-value="(v) => field.handleChange(String(v ?? ''))"
+              />
+              <FieldDescription :class="canopyHint">You can attach files once the chat opens.</FieldDescription>
+              <FieldError v-if="isInvalid(field)" :errors="field.state.meta.errors" />
+            </Field>
+          </form.Field>
+        </FieldGroup>
       </form>
+
+      <div class="border-t border-border px-6 py-4">
+        <Button type="submit" :form="formId" variant="canopy" size="pill" class="w-full" :disabled="isAsking" :aria-busy="isAsking">
+          {{ isAsking ? 'Sending…' : 'Send question' }}
+        </Button>
+      </div>
     </SheetContent>
   </Sheet>
 </template>
