@@ -130,6 +130,7 @@ export default defineNuxtConfig({
     '/verify': { robots: false },
     '/verify-otp': { robots: false },
     '/verify-payment': { robots: false },
+    '/verify-email': { robots: false },
     '/lawyers/*/book': { robots: false },
   },
 
