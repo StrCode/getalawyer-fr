@@ -99,13 +99,35 @@ const failureReason = computed(() => getSubscriptionPaymentFailureMessage(subscr
 /** A transfer or cash payment staff have recorded: nothing to pay while they confirm it. */
 const offlinePayment = computed(() => statusPayload.value?.offlinePayment ?? null)
 
+/**
+ * A Paystack payment for the wrong amount, received and not applied. While it
+ * is checked there is nothing to pay; once it is being sent back they can pay
+ * again. A renewal held this way leaves the membership as it is.
+ */
+const heldPayment = computed(() => statusPayload.value?.heldPayment ?? null)
+const heldBlocksPaying = computed(() => heldPayment.value?.state === 'held')
+const heldLine = computed(() => {
+  const held = heldPayment.value
+  if (!held) return null
+  const amount = formatNairaAmount(held.amountNaira)
+  return held.state === 'held'
+    ? `We received ${amount}, but it is not the price of your membership, so it has not been applied yet. Our team is checking it and will email you. You do not need to pay again.`
+    : `We are sending back ${amount}, which was not the price of your membership. It can take up to 10 working days to reach you. You can pay for your membership again below.`
+})
+
 const headline = computed(() => offlinePayment.value
   ? {
       lead: 'We are confirming',
       accent: 'your payment.',
       detail: `${formatNairaAmount(offlinePayment.value.amountNaira)} for the ${offlinePayment.value.planName} plan has been recorded. You will get a receipt by email once it is confirmed, and there is nothing else to pay.`,
     }
-  : membershipHeadline(mode.value, {
+  : heldLine.value && mode.value === 'unfinished'
+    ? {
+        lead: heldPayment.value?.state === 'held' ? 'We are checking' : 'We are sending back',
+        accent: 'your payment.',
+        detail: heldLine.value,
+      }
+    : membershipHeadline(mode.value, {
       endLabel: endLabel.value,
       planName: subscription.value?.plan?.name,
       autoRenew: autoRenewOn.value,
@@ -433,6 +455,8 @@ const panel = 'rounded-card border border-border bg-card'
             {{ headline.lead }} <em class="text-brand not-italic">{{ headline.accent }}</em>
           </h1>
           <p class="mt-3.5 max-w-136 text-base text-muted-foreground">{{ headline.detail }}</p>
+          <!-- a renewal for the wrong amount: the membership itself is unchanged -->
+          <p v-if="heldLine && mode !== 'unfinished'" role="status" class="mt-3.5 max-w-136 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning-subtle-foreground">{{ heldLine }}</p>
           <p v-if="offlinePayment" class="mt-2 text-sm text-muted-foreground">
             Have you not paid this? <NuxtLink to="/contact" class="font-medium text-brand underline underline-offset-3">Contact us</NuxtLink>.
           </p>
@@ -440,7 +464,7 @@ const panel = 'rounded-card border border-border bg-card'
             <CanopyGlyph name="clock" :size="15" />{{ daysLeft }}
           </p>
           <!-- for someone who paid and came back before it was confirmed; not after a declined payment -->
-          <div v-if="mode === 'unfinished' && !failureReason && !offlinePayment" class="mt-4.75">
+          <div v-if="mode === 'unfinished' && !failureReason && !offlinePayment && !heldPayment" class="mt-4.75">
             <Button variant="line" size="pill-sm" :disabled="checkingPayment" :aria-busy="checkingPayment" @click="checkPayment">
               {{ checkingPayment ? 'Checking…' : 'I have paid: check again' }}
             </Button>
@@ -473,7 +497,7 @@ const panel = 'rounded-card border border-border bg-card'
       <RefundBankAccount />
 
       <!-- ───────── pay: a first payment, or a renewal after a lapse ───────── -->
-      <section v-if="payable && !offlinePayment" id="membership-checkout" aria-labelledby="pay-title" class="scroll-mt-24">
+      <section v-if="payable && !offlinePayment && !heldBlocksPaying" id="membership-checkout" aria-labelledby="pay-title" class="scroll-mt-24">
         <h2 id="pay-title" :class="sectionTitle">{{ isRenewal ? 'Renew your membership' : 'Choose your plan' }}</h2>
         <p class="mt-2 max-w-160 text-muted-foreground">
           Every plan includes the same profile, messages and bookings. The only difference is how long one payment covers.

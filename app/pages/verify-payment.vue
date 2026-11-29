@@ -104,7 +104,7 @@ watch([reference, status, statusPending], async ([ref, current, pending]) => {
 // ───────── a reference: confirm it ─────────
 const { data: result, isPending: checking, isError: checkFailed, error: checkError, refetch, isFetching } = useVerifySubscription(reference)
 
-const outcome = computed<'checking' | 'paid' | 'failed' | 'pending' | 'unknown' | 'unreachable'>(() => {
+const outcome = computed<'checking' | 'paid' | 'failed' | 'held' | 'pending' | 'unknown' | 'unreachable'>(() => {
   if (checking.value) return 'checking'
   // 404: no payment with this reference on this account (an old or mistyped link)
   if (checkFailed.value) return (checkError.value as { status?: number } | null)?.status === 404 ? 'unknown' : 'unreachable'
@@ -112,11 +112,14 @@ const outcome = computed<'checking' | 'paid' | 'failed' | 'pending' | 'unknown' 
   // "active" is the answer; the API's success flag once went missing on it and the page waited forever.
   if (state === 'active') return 'paid'
   if (state === 'failed' || state === 'abandoned' || state === 'cancelled') return 'failed'
+  if (state === 'held') return 'held'
   return 'pending'
 })
 
 watch(outcome, async (now) => {
-  if (now === 'failed') {
+  if (now === 'failed' || now === 'held') {
+    // Held: nothing more to confirm here, and Membership says it is being checked.
+    if (now === 'held') forgetPayment()
     await queryClient.invalidateQueries({ queryKey: queryKeys.subscription.status })
     return
   }
@@ -131,6 +134,7 @@ const COPY = {
   checking: { title: 'Confirming your payment', line: 'This takes a few seconds. Please keep this page open.' },
   paid: { title: 'Payment confirmed', line: '' },
   failed: { title: 'The payment did not go through', line: 'No money was taken for this attempt. You can pay again.' },
+  held: { title: 'We are checking your payment', line: 'We received it, but not for the price of your membership, so it has not been applied yet. Our team is checking it and will email you. You do not need to pay again.' },
   pending: { title: 'Your payment is still processing', line: 'Paystack has not confirmed it yet. We check again every few seconds, so you can keep this page open.' },
   unknown: { title: 'We could not find this payment', line: 'This link does not match a payment on your account. If you paid, it shows on Membership once Paystack confirms it.' },
   unreachable: { title: 'We could not check your payment', line: 'Check your connection and try again. If you paid, nothing is lost.' },
@@ -174,6 +178,9 @@ const spinning = computed(() => (busy.value && outcome.value !== 'paid') || outc
       </Button>
       <Button v-else-if="outcome === 'failed'" as-child variant="canopy" size="pill" class="group/btn justify-between gap-3 pr-2 pl-5.5">
         <NuxtLink :to="back.retry">Pay again<CanopyArrowChip /></NuxtLink>
+      </Button>
+      <Button v-else-if="outcome === 'held'" as-child variant="line" size="pill">
+        <NuxtLink :to="back.retry">View your membership</NuxtLink>
       </Button>
       <Button v-else-if="outcome === 'pending'" as-child variant="line" size="pill">
         <NuxtLink :to="back.retry">{{ back.retryLabel }}</NuxtLink>

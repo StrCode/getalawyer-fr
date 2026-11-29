@@ -100,6 +100,8 @@ const hasActiveSubscription = computed(
 
 // A transfer or cash payment staff have recorded: nothing to pay while they confirm it.
 const offlinePayment = computed(() => subscriptionStatus.value?.offlinePayment ?? null)
+// A Paystack payment for the wrong amount: received, not applied, checked by staff.
+const heldPayment = computed(() => subscriptionStatus.value?.heldPayment ?? null)
 
 const hasPendingSubscription = computed(
   () => subscriptionStatus.value?.subscription?.status === 'pending',
@@ -307,6 +309,10 @@ async function retry() {
         {{ paymentFailureMessage }}
       </p>
 
+      <p v-if="heldPayment?.state === 'refunding' && !hasActiveSubscription" role="status" class="rounded-lg border border-border bg-muted/60 px-4 py-3.5">
+        We are sending back {{ formatNairaAmount(heldPayment.amountNaira) }}, which was not the price of your membership. It can take up to 10 working days to reach you. You can pay for your membership again below.
+      </p>
+
       <section v-if="offlinePayment && !hasActiveSubscription" role="status" class="rounded-card border border-brand bg-mint p-4.5 text-deep lg:p-6">
         <h2 class="text-xl font-normal tracking-tight">We are confirming your payment</h2>
         <p class="mt-2">
@@ -314,6 +320,16 @@ async function retry() {
         </p>
         <p class="mt-3 text-sm">
           Have you not paid this? Write to <a :href="`mailto:${SUPPORT_EMAIL}`" class="font-medium underline underline-offset-3">{{ SUPPORT_EMAIL }}</a>.
+        </p>
+      </section>
+
+      <section v-else-if="heldPayment?.state === 'held' && !hasActiveSubscription" role="status" class="rounded-card border border-warning/30 bg-warning/10 p-4.5 text-warning-subtle-foreground lg:p-6">
+        <h2 class="text-xl font-normal tracking-tight">We are checking your payment</h2>
+        <p class="mt-2">
+          We received {{ formatNairaAmount(heldPayment.amountNaira) }}, but it is not the price of your membership, so it has not been applied yet. Our team is checking it and will email you. You do not need to pay again.
+        </p>
+        <p class="mt-3 text-sm">
+          Questions? Write to <a :href="`mailto:${SUPPORT_EMAIL}`" class="font-medium underline underline-offset-3">{{ SUPPORT_EMAIL }}</a>.
         </p>
       </section>
 
