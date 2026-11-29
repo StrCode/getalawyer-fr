@@ -7,6 +7,7 @@ import type {
   StartConversationResponse,
   Message,
   ChatBlockState,
+  ChatCase,
 } from '~/types/messaging'
 
 const BASE_PATH = '/api/messaging'
@@ -44,38 +45,19 @@ export const messagingAPI = {
     return response
   },
 
-  createFeeRequest: async (
-    conversationId: string,
-    data: { amount: string; currency?: string; description?: string },
-  ): Promise<Message> => {
-    const response = await httpClient.post<Message>(
-      `${BASE_PATH}/conversations/${conversationId}/consultation-fee-requests`,
-      data,
-    )
-    return response
-  },
+  /** The lawyer offers a case; the client accepts or declines the card. */
+  offerCase: async (conversationId: string, data: { title: string, description?: string, feeNote?: string }): Promise<Message> =>
+    httpClient.post<Message>(`${BASE_PATH}/conversations/${conversationId}/case-offers`, data),
 
-  respondToFeeRequest: async (
-    conversationId: string,
-    messageId: string,
-    response: 'accepted' | 'declined',
-  ): Promise<{ requestMessage: Message; responseMessage: Message }> => {
-    const result = await httpClient.post<
-      { requestMessage: Message; responseMessage: Message }
-    >(
-      `${BASE_PATH}/conversations/${conversationId}/consultation-fee-requests/${messageId}/respond`,
-      { response },
-    )
-    return result
-  },
+  answerCaseOffer: async (conversationId: string, messageId: string, response: 'accepted' | 'declined'): Promise<{ offer: Message, case: { id: string, caseNumber: string } | null }> =>
+    httpClient.post(`${BASE_PATH}/conversations/${conversationId}/case-offers/${messageId}/respond`, { response }),
 
-  cancelFeeRequest: async (conversationId: string, messageId: string): Promise<Message> => {
-    const response = await httpClient.post<Message>(
-      `${BASE_PATH}/conversations/${conversationId}/consultation-fee-requests/${messageId}/cancel`,
-      {},
-    )
-    return response
-  },
+  withdrawCaseOffer: async (conversationId: string, messageId: string): Promise<Message> =>
+    httpClient.post<Message>(`${BASE_PATH}/conversations/${conversationId}/case-offers/${messageId}/withdraw`, {}),
+
+  /** The case side of a chat: the open case (or null), its tasks, the lawyer's profile id. */
+  getChatCase: async (conversationId: string): Promise<ChatCase> =>
+    httpClient.getAuth<ChatCase>(`${BASE_PATH}/conversations/${conversationId}/case`),
 
   markAsRead: async (id: string): Promise<void> => {
     await httpClient.post(`${BASE_PATH}/conversations/${id}/read`, {})

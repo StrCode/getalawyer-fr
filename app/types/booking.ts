@@ -131,20 +131,13 @@ export interface CreateConsultationTypeInput {
 
 export interface UpdateConsultationTypeInput extends Partial<CreateConsultationTypeInput> {}
 
-export type FeeStructure = 'flat_fee' | 'hourly' | 'contingency' | 'retainer' | 'hybrid'
-
-export interface EngagementDetails {
-  agreedFee: string
-  feeStructure: FeeStructure
-  paymentNotes?: string
-}
-
+/** What came of a consultation. A hired client's case opens from the lawyer's offer in their chat. */
 export interface RecordEngagementInput {
   outcome: 'consultation_only' | 'client_hired'
-  engagementDetails?: EngagementDetails
 }
 
 export interface RecordEngagementResponse {
   booking: Booking
-  case?: any // Case type from case management
+  /** When the client hired the lawyer: their chat, where the case offer goes. */
+  conversationId?: string
 }

@@ -3,6 +3,9 @@ import { useMessaging } from '~/composables/useMessaging'
 import type { ConversationInfo, ConversationParticipant } from '~/types/messaging'
 import ConversationThreadPanel from '@/components/messaging/ConversationThreadPanel.vue'
 import ConversationSafetyMenu from '@/components/messaging/ConversationSafetyMenu.vue'
+import ConversationCasePanel from '@/components/messaging/ConversationCasePanel.vue'
+import StartCaseDialog from '@/components/messaging/StartCaseDialog.vue'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useMessagingStore } from '~/stores/messagingStore'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,6 +22,10 @@ import { getSessionUserType } from '~/lib/session-user'
  * The two panes fill the window under the bar, with no page heading above
  * them: the list has the title and a search, and the thread scrolls inside
  * its pane, so the box for writing is always in reach.
+ *
+ * The case between the two people sits beside the chat on wide screens, and
+ * behind a "Case" button in the chat's header elsewhere. The lawyer offers a
+ * case from the chat (the "+" menu or the panel); the client accepts the card.
  */
 definePageMeta({
   layout: 'workspace',
@@ -139,6 +146,14 @@ const headerParticipantName = computed(() => {
   if (isLoadingConversations.value || isLoadingThread.value) return null
   return 'Conversation'
 })
+
+// ── the case beside the chat ──
+const caseSheetOpen = ref(false)
+const offerOpen = ref(false)
+function offerCase() {
+  caseSheetOpen.value = false
+  offerOpen.value = true
+}
 
 function selectConversation(conversationId: string) {
   selectedConversationId.value = conversationId
@@ -303,6 +318,15 @@ function previewText(conversation: ConversationInfo) {
               <h2 class="truncate font-display text-base font-normal tracking-tight">{{ headerParticipantName ?? 'Loading…' }}</h2>
               <p class="text-sm text-muted-foreground">{{ isClient ? 'Lawyer' : 'Client' }}</p>
             </div>
+            <Button
+              variant="line"
+              size="pill-sm"
+              class="flex-none 2xl:hidden"
+              :aria-expanded="caseSheetOpen"
+              @click="caseSheetOpen = true"
+            >
+              Case
+            </Button>
             <ConversationSafetyMenu
               v-if="headerParticipant?.name && selectedThread"
               :conversation-id="selectedConversationId"
@@ -310,9 +334,37 @@ function previewText(conversation: ConversationInfo) {
               :block="selectedThread.block"
             />
           </header>
-          <ConversationThreadPanel :key="selectedConversationId" :conversation-id="selectedConversationId" class="min-h-0 flex-1" />
+          <ConversationThreadPanel :key="selectedConversationId" :conversation-id="selectedConversationId" class="min-h-0 flex-1" @offer-case="offerCase" />
         </template>
       </section>
+
+      <!-- ───────── the case between them (wide screens) ───────── -->
+      <aside
+        v-if="selectedConversationId"
+        aria-label="The case"
+        class="hidden min-h-0 w-80 flex-none overflow-y-auto border-l border-border 2xl:block"
+      >
+        <ConversationCasePanel :key="selectedConversationId" :conversation-id="selectedConversationId" :other-name="headerParticipantName ?? 'them'" @offer="offerCase" />
+      </aside>
     </div>
+
+    <Sheet v-model:open="caseSheetOpen">
+      <SheetContent side="right" class="flex w-full flex-col gap-0 p-0 sm:max-w-sm">
+        <SheetHeader class="border-b border-border px-4 py-3.5 text-left">
+          <SheetTitle class="font-display text-lg font-normal tracking-tight">The case</SheetTitle>
+          <SheetDescription class="text-sm text-muted-foreground">Between you and {{ headerParticipantName ?? 'them' }}.</SheetDescription>
+        </SheetHeader>
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <ConversationCasePanel v-if="selectedConversationId" :conversation-id="selectedConversationId" :other-name="headerParticipantName ?? 'them'" @offer="offerCase" />
+        </div>
+      </SheetContent>
+    </Sheet>
+
+    <StartCaseDialog
+      v-if="selectedConversationId && !isClient"
+      v-model="offerOpen"
+      :conversation-id="selectedConversationId"
+      :client-name="headerParticipantName ?? 'your client'"
+    />
   </div>
 </template>

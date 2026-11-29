@@ -4,7 +4,7 @@ import { queryKeys } from '~/lib/query-client'
 import { getSessionUserType } from '~/lib/session-user'
 import type {
   CaseActivityRow,
-  CaseMessageRow,
+  CaseDocumentRow,
   CasePriority,
   CaseRow,
   CaseStatus,
@@ -18,8 +18,9 @@ import type {
  * - a lawyer's routes are under /api/lawyer/cases, a client's under /api/cases;
  * - editing a case and changing its status are PUT;
  * - only a lawyer changes status, priority or due date, and adds, edits or
- *   deletes tasks; either side can edit the title and description, send
- *   messages and tick a task off.
+ *   deletes tasks; either side can edit the title and description and add
+ *   documents; a client ticks off only the tasks given to them;
+ * - the two talk about the case in their chat, not here.
  *
  * Everything that changes a case refreshes the case, the lists and the counts
  * in the top bar.
@@ -29,7 +30,7 @@ const CLIENT = '/api/cases'
 
 const listKey = (role: string | undefined) => ['cases', 'work', 'list', role] as const
 const fileKey = (id: string) => ['cases', 'work', 'file', id] as const
-const threadKey = (id: string) => ['cases', 'work', 'thread', id] as const
+const documentsKey = (id: string) => ['cases', 'work', 'documents', id] as const
 
 export interface CaseFile {
   case: CaseRow
@@ -70,17 +71,13 @@ export function useCaseFile(id: MaybeRef<string>) {
   })
 }
 
-/**
- * A case's messages. Loading them marks the other person's as read, which is
- * why they are loaded on their own and only while the thread is on screen.
- */
-export function useCaseThread(id: MaybeRef<string>, options?: { enabled?: MaybeRef<boolean> }) {
+/** A case's documents, newest first. */
+export function useCaseDocuments(id: MaybeRef<string>) {
   const { role, base } = useRole()
   return useQuery({
-    queryKey: computed(() => threadKey(unref(id))),
-    enabled: computed(() => import.meta.client && Boolean(role.value) && Boolean(unref(id)) && unref(options?.enabled) !== false),
-    queryFn: async () => (await httpClient.getAuth<{ messages: CaseMessageRow[] }>(`${base.value}/${unref(id)}/messages`)).messages ?? [],
-    refetchInterval: 15 * 1000,
+    queryKey: computed(() => documentsKey(unref(id))),
+    enabled: computed(() => import.meta.client && Boolean(role.value) && Boolean(unref(id))),
+    queryFn: async () => (await httpClient.getAuth<{ attachments: CaseDocumentRow[] }>(`${base.value}/${unref(id)}/attachments`)).attachments ?? [],
   })
 }
 
@@ -89,7 +86,7 @@ export function useCaseActions(id: MaybeRef<string>) {
   const queryClient = useQueryClient()
   const caseId = () => unref(id)
 
-  /** Every case query: this case, its thread, the lists, and the counts the overview and top bar keep. */
+  /** Every case query: this case, its documents, the lists, and the counts the overview and top bar keep. */
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.cases.all })
   }
@@ -108,9 +105,19 @@ export function useCaseActions(id: MaybeRef<string>) {
     onSuccess: refresh,
   })
 
-  const send = useMutation({
-    mutationFn: (messageContent: string) =>
-      httpClient.post<{ message: CaseMessageRow }>(`${base.value}/${caseId()}/messages`, { messageContent }),
+  /** Either side adds a document: an image, PDF or Word file up to 10 MB. */
+  const addDocument = useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return httpClient.postFormData<{ attachment: CaseDocumentRow }>(`${base.value}/${caseId()}/attachments`, form)
+    },
+    onSuccess: refresh,
+  })
+
+  /** Whoever added a document, or the lawyer, can remove it. */
+  const removeDocument = useMutation({
+    mutationFn: (documentId: string) => httpClient.delete<{ message: string }>(`${base.value}/${caseId()}/attachments/${documentId}`),
     onSuccess: refresh,
   })
 
@@ -121,7 +128,7 @@ export function useCaseActions(id: MaybeRef<string>) {
     onSuccess: refresh,
   })
 
-  /** Either side can tick a task off. */
+  /** The lawyer ticks off any task; a client only theirs (the API holds to it). */
   const completeTask = useMutation({
     mutationFn: (taskId: string) => httpClient.put<{ task: CaseTaskRow }>(`${base.value}/${caseId()}/tasks/${taskId}/complete`),
     onSuccess: refresh,
@@ -138,5 +145,5 @@ export function useCaseActions(id: MaybeRef<string>) {
     onSuccess: refresh,
   })
 
-  return { save, setStatus, send, addTask, completeTask, reopenTask, deleteTask }
+  return { save, setStatus, addDocument, removeDocument, addTask, completeTask, reopenTask, deleteTask }
 }

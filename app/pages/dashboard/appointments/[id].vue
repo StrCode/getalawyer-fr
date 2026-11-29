@@ -218,8 +218,8 @@ const quiet = 'shadow-none hover:translate-y-0'
             </template>
             <Button v-if="can.recordOutcome" variant="canopy" size="pill" @click="outcomeOpen = true">Record the outcome</Button>
             <Button v-if="can.markHeld" variant="line" size="pill" :disabled="completing" :aria-busy="completing" @click="complete">{{ completing ? 'Saving…' : 'It was held: mark completed' }}</Button>
-            <Button v-if="stage === 'done' && booking.engagementOutcome === 'client_hired'" as-child variant="canopy" size="pill">
-              <NuxtLink :to="booking.caseId ? `/dashboard/cases/${booking.caseId}` : '/dashboard/cases'">Open the case<CanopyArrowChip /></NuxtLink>
+            <Button v-if="stage === 'done' && booking.engagementOutcome === 'client_hired' && booking.caseId" as-child variant="canopy" size="pill">
+              <NuxtLink :to="`/dashboard/cases/${booking.caseId}`">Open the case<CanopyArrowChip /></NuxtLink>
             </Button>
             <Button v-if="booking.conversationId" as-child variant="line" size="pill">
               <NuxtLink :to="`/dashboard/messages?conversation=${booking.conversationId}`"><CanopyGlyph name="chat" :size="17" />Message {{ booking.client?.name?.split(' ')[0] ?? 'the client' }}</NuxtLink>
