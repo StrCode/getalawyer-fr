@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useForm } from '@tanstack/vue-form'
 import { toast } from 'vue-sonner'
+import { z } from 'zod'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { httpClient } from '~/lib/api/client'
 import { authPasswordSchema } from '~/lib/auth-password'
 
@@ -30,53 +33,63 @@ onMounted(async () => {
   }
 })
 
-const password = ref('')
-const error = ref('')
+const apiError = ref('')
 const saving = ref(false)
 
-async function save() {
-  if (saving.value) return
-  const parsed = authPasswordSchema.safeParse(password.value)
-  if (!parsed.success) {
-    error.value = parsed.error.issues[0]?.message ?? 'Choose a stronger password.'
-    return
-  }
-  saving.value = true
-  error.value = ''
-  try {
-    const { error: saveError } = await setPasswordAfterVerify(password.value)
-    if (saveError) {
-      error.value = saveError.message || 'We could not save your password. Try again.'
-      return
+const form = useForm({
+  defaultValues: { password: '' },
+  validators: { onChange: z.object({ password: authPasswordSchema }) },
+  listeners: {
+    onBlur: ({ fieldApi }) => {
+      fieldApi.validate('change')
+    },
+  },
+  onSubmit: async ({ value }) => {
+    saving.value = true
+    apiError.value = ''
+    try {
+      const { error: saveError } = await setPasswordAfterVerify(value.password)
+      if (saveError) {
+        apiError.value = saveError.message || 'We could not save your password. Try again.'
+        return
+      }
+      missing.value = false
+      toast.success('Password saved', { description: 'Use it with your phone number the next time you sign in.' })
     }
-    missing.value = false
-    toast.success('Password saved', { description: 'Use it with your phone number the next time you sign in.' })
-  }
-  finally {
-    saving.value = false
-  }
-}
+    finally {
+      saving.value = false
+    }
+  },
+})
+
+const { isInvalid } = useAuthFieldInvalid(form)
 </script>
 
 <template>
-  <form v-if="missing" class="mb-5.5 rounded-card border border-warning/30 bg-warning/10 p-4" novalidate @submit.prevent="save">
+  <form v-if="missing" class="mb-5.5 rounded-card border border-warning/30 bg-warning/10 p-4" novalidate @submit.prevent="form.handleSubmit">
     <h2 class="font-display text-lg font-normal tracking-tight text-warning-subtle-foreground">Set your password</h2>
     <p class="mt-1 text-base text-warning-subtle-foreground">
       Your phone number is confirmed, but your password was not saved. Set one now, or you will not be able to sign in again.
     </p>
-    <label for="finish-password" class="mt-3 block text-sm font-medium">Password</label>
-    <AuthPasswordInput
-      id="finish-password"
-      v-model="password"
-      name="new-password"
-      autocomplete="new-password"
-      placeholder="At least 8 characters"
-      :aria-invalid="Boolean(error)"
-      :disabled="saving"
-      class="mt-1.5"
-    />
-    <p class="mt-1.5 text-sm text-muted-foreground">At least 8 characters, with one uppercase letter and one number.</p>
-    <p v-if="error" role="alert" class="mt-2 text-sm font-medium text-destructive">{{ error }}</p>
+    <form.Field v-slot="{ field }" name="password">
+      <Field :class="canopyField" class="mt-3" :data-invalid="isInvalid(field)">
+        <FieldLabel for="finish-password" :class="canopyLabel">Password</FieldLabel>
+        <AuthPasswordInput
+          id="finish-password"
+          name="new-password"
+          :model-value="field.state.value"
+          autocomplete="new-password"
+          placeholder="At least 8 characters"
+          :aria-invalid="isInvalid(field)"
+          :disabled="saving"
+          @blur="field.handleBlur"
+          @update:model-value="(v) => field.handleChange(String(v ?? ''))"
+        />
+        <FieldDescription :class="canopyHint">At least 8 characters, with one uppercase letter and one number.</FieldDescription>
+        <FieldError v-if="isInvalid(field)" :errors="field.state.meta.errors" />
+      </Field>
+    </form.Field>
+    <AuthFormError :message="apiError" class="mt-2" />
     <AuthSubmit :loading="saving" class="mt-3">Save password</AuthSubmit>
   </form>
 </template>

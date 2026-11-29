@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useForm } from '@tanstack/vue-form'
 import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { CONTACT_TOPICS, contactDefaults, contactMailto, contactSchema } from '~/lib/contact-form'
 
 /**
  * Contact. There is no endpoint that sends a message for the visitor, so the
@@ -16,28 +19,21 @@ usePageSeo({
   description: `Questions about finding a lawyer, your account or joining as a lawyer? Write to the getalawyer team at ${SUPPORT_EMAIL}.`,
 })
 
-const TOPICS = [
-  { value: 'support', label: 'General support' },
-  { value: 'client', label: 'I am a client (finding or contacting a lawyer)' },
-  { value: 'lawyer', label: 'I am a lawyer (registration or billing)' },
-  { value: 'partnership', label: 'Partnerships' },
-]
-
-const form = reactive({ name: '', topic: '', message: '' })
-
-const mailtoHref = computed(() => {
-  const topic = TOPICS.find(item => item.value === form.topic)?.label ?? 'General support'
-  const subject = encodeURIComponent(`[${topic}] Message from ${form.name.trim() || 'the contact page'}`)
-  const body = encodeURIComponent(form.message.trim())
-  return `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`
+const form = useForm({
+  defaultValues: contactDefaults(),
+  validators: { onChange: contactSchema },
+  listeners: {
+    onBlur: ({ fieldApi }) => {
+      fieldApi.validate('change')
+    },
+  },
+  onSubmit: ({ value }) => {
+    window.location.href = contactMailto(value, SUPPORT_EMAIL)
+  },
 })
 
-// Runs only when the browser has accepted the required fields.
-function openInEmailApp() {
-  window.location.href = mailtoHref.value
-}
+const { isInvalid } = useAuthFieldInvalid(form)
 
-const label = 'text-sm font-medium'
 const card = 'rounded-card border border-border bg-card p-4.75 lg:p-6.25 xl:p-6.5'
 </script>
 
@@ -101,36 +97,72 @@ const card = 'rounded-card border border-border bg-card p-4.75 lg:p-6.25 xl:p-6.
           Fill this in and we will open the message in your email app, addressed to our team. You press send there.
         </p>
 
-        <form class="mt-5.5 grid gap-4.5" @submit.prevent="openInEmailApp">
-          <div class="grid gap-2">
-            <label for="contact-name" :class="label">Your name</label>
-            <Input id="contact-name" v-model="form.name" required autocomplete="name" placeholder="Ada Obi" :class="authInput" />
-          </div>
-          <!-- the select's own wrapper is sized to its content; stretch it to the field -->
-          <div class="grid gap-2 *:data-[slot=native-select-wrapper]:w-full">
-            <label for="contact-topic" :class="label">What is it about?</label>
-            <NativeSelect id="contact-topic" v-model="form.topic" required class="h-12 rounded-xl border-border bg-card px-4 text-base shadow-none dark:bg-card">
-              <NativeSelectOption value="" disabled>Choose a topic</NativeSelectOption>
-              <NativeSelectOption v-for="topic in TOPICS" :key="topic.value" :value="topic.value">{{ topic.label }}</NativeSelectOption>
-            </NativeSelect>
-          </div>
-          <div class="grid gap-2">
-            <label for="contact-message" :class="label">Message</label>
-            <Textarea
-              id="contact-message"
-              v-model="form.message"
-              required
-              rows="6"
-              placeholder="How can we help?"
-              class="min-h-38 resize-y rounded-lg border-border bg-card px-4 py-3 text-base shadow-none placeholder:text-placeholder focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-mint"
-            />
-          </div>
-          <Button type="submit" variant="canopy" size="pill" class="group/btn mt-1.25 w-full justify-between pr-2 pl-5.5">
-            Continue in your email app<CanopyArrowChip />
-          </Button>
-          <p class="text-sm text-muted-foreground">
-            No email app on this device? Write to <a :href="`mailto:${SUPPORT_EMAIL}`" class="font-medium text-brand underline underline-offset-3">{{ SUPPORT_EMAIL }}</a> from any mailbox.
-          </p>
+        <form class="mt-5.5" novalidate @submit.prevent="form.handleSubmit">
+          <FieldGroup class="gap-4.5">
+            <form.Field v-slot="{ field }" name="name">
+              <Field :class="canopyField" :data-invalid="isInvalid(field)">
+                <FieldLabel :for="field.name" :class="canopyLabel">Your name</FieldLabel>
+                <Input
+                  :id="field.name"
+                  :name="field.name"
+                  :model-value="field.state.value"
+                  autocomplete="name"
+                  placeholder="Ada Obi"
+                  :class="authInput"
+                  :aria-invalid="isInvalid(field)"
+                  @blur="field.handleBlur"
+                  @update:model-value="(v) => field.handleChange(String(v ?? ''))"
+                />
+                <FieldError v-if="isInvalid(field)" :errors="field.state.meta.errors" />
+              </Field>
+            </form.Field>
+
+            <form.Field v-slot="{ field }" name="topic">
+              <!-- the select's own wrapper is sized to its content; stretch it to the field -->
+              <Field :class="canopyField" class="*:data-[slot=native-select-wrapper]:w-full" :data-invalid="isInvalid(field)">
+                <FieldLabel :for="field.name" :class="canopyLabel">What is it about?</FieldLabel>
+                <NativeSelect
+                  :id="field.name"
+                  :name="field.name"
+                  :model-value="field.state.value"
+                  :aria-invalid="isInvalid(field)"
+                  class="h-12 rounded-xl border-border bg-card px-4 text-base shadow-none aria-invalid:border-destructive dark:bg-card"
+                  @blur="field.handleBlur"
+                  @update:model-value="(...args: unknown[]) => field.handleChange(String(args[0] ?? ''))"
+                >
+                  <NativeSelectOption value="" disabled>Choose a topic</NativeSelectOption>
+                  <NativeSelectOption v-for="topic in CONTACT_TOPICS" :key="topic.value" :value="topic.value">{{ topic.label }}</NativeSelectOption>
+                </NativeSelect>
+                <FieldError v-if="isInvalid(field)" :errors="field.state.meta.errors" />
+              </Field>
+            </form.Field>
+
+            <form.Field v-slot="{ field }" name="message">
+              <Field :class="canopyField" :data-invalid="isInvalid(field)">
+                <FieldLabel :for="field.name" :class="canopyLabel">Message</FieldLabel>
+                <Textarea
+                  :id="field.name"
+                  :name="field.name"
+                  :model-value="field.state.value"
+                  rows="6"
+                  placeholder="How can we help?"
+                  :class="canopyTextarea"
+                  class="min-h-38 resize-y"
+                  :aria-invalid="isInvalid(field)"
+                  @blur="field.handleBlur"
+                  @update:model-value="(v) => field.handleChange(String(v ?? ''))"
+                />
+                <FieldError v-if="isInvalid(field)" :errors="field.state.meta.errors" />
+              </Field>
+            </form.Field>
+
+            <Button type="submit" variant="canopy" size="pill" class="group/btn mt-1.25 w-full justify-between pr-2 pl-5.5">
+              Continue in your email app<CanopyArrowChip />
+            </Button>
+            <p class="text-sm text-muted-foreground">
+              No email app on this device? Write to <a :href="`mailto:${SUPPORT_EMAIL}`" class="font-medium text-brand underline underline-offset-3">{{ SUPPORT_EMAIL }}</a> from any mailbox.
+            </p>
+          </FieldGroup>
         </form>
       </section>
     </div>

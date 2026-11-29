@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { CheckmarkCircle01Icon, Loading03Icon, Mail01Icon, SentIcon, AlertCircleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/vue'
+import { useForm } from '@tanstack/vue-form'
+import { z } from 'zod'
 import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
@@ -22,10 +24,25 @@ const sent = ref(false)
 const apiError = ref('')
 const otpError = ref('')
 
-/** Phone-signup link-email flow */
+/** Phone-signup link-email flow: the address (a form), then the code sent to it. */
 const linkEmail = ref('')
 const linkOtpSent = ref(false)
 const linkOtp = ref('')
+
+const linkEmailForm = useForm({
+  defaultValues: { email: '' },
+  validators: { onChange: z.object({ email: z.string().trim().pipe(z.email('Enter a valid email address.')) }) },
+  listeners: {
+    onBlur: ({ fieldApi }) => {
+      fieldApi.validate('change')
+    },
+  },
+  onSubmit: async ({ value }) => {
+    linkEmail.value = value.email.trim()
+    await sendLinkEmailCode()
+  },
+})
+const { isInvalid } = useAuthFieldInvalid(linkEmailForm)
 
 const title = computed(() => {
   if (needsLinkEmail.value) {
@@ -74,6 +91,7 @@ function resetDialogState() {
   apiError.value = ''
   otpError.value = ''
   linkEmail.value = ''
+  linkEmailForm.reset()
   linkOtpSent.value = false
   linkOtp.value = ''
   isSending.value = false
@@ -116,12 +134,10 @@ async function sendVerificationLink() {
   }
 }
 
+/** Sends (or sends again) the code to the address given in the form. */
 async function sendLinkEmailCode() {
   const email = linkEmail.value.trim()
-  if (!email) {
-    apiError.value = 'Enter an email address.'
-    return
-  }
+  if (!email) return
 
   apiError.value = ''
   otpError.value = ''
@@ -229,19 +245,28 @@ function handleOpenChange(value: boolean) {
           <form
             v-if="!linkOtpSent"
             class="space-y-3"
-            @submit.prevent="sendLinkEmailCode"
+            novalidate
+            @submit.prevent="linkEmailForm.handleSubmit"
           >
-            <div class="space-y-2 text-left">
-              <Label for="link-email">Email address</Label>
-              <Input
-                id="link-email"
-                v-model="linkEmail"
-                type="email"
-                placeholder="you@example.com"
-                autocomplete="email"
-                required
-              />
-            </div>
+            <linkEmailForm.Field v-slot="{ field }" name="email">
+              <Field :class="canopyField" class="text-left" :data-invalid="isInvalid(field)">
+                <FieldLabel for="link-email" :class="canopyLabel">Email address</FieldLabel>
+                <Input
+                  id="link-email"
+                  name="email"
+                  :model-value="field.state.value"
+                  type="email"
+                  inputmode="email"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  :aria-invalid="isInvalid(field)"
+                  :disabled="isSending"
+                  @blur="field.handleBlur"
+                  @update:model-value="(v) => field.handleChange(String(v ?? ''))"
+                />
+                <FieldError v-if="isInvalid(field)" :errors="field.state.meta.errors" />
+              </Field>
+            </linkEmailForm.Field>
 
             <div
               v-if="apiError"
